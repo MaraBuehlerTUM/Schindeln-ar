@@ -97,6 +97,7 @@
         <button id="rZurueck">Reihe −</button><button id="rWeiter">Reihe +</button>
       </div>
       <div class="row">
+        <button id="tVerlegt" class="an">Verlegt</button>
         <button id="tNaegel" class="an">Nägel</button>
         <button id="tSchindeln">Schindeln</button>
         <button id="tLinie">Linie</button>
@@ -134,7 +135,7 @@ let markeEcke = null, gummi = null;
 let reihe = 0;
 let modus = 'schindel';       // 'schindel' = immer nur die naechste Schindel | 'reihe' = ganze Reihe
 let sch = 0;                  // Index der aktuellen Schindel in der Reihe
-let zeige = { naegel: true, schindeln: false, linie: false };
+let zeige = { verlegt: true, naegel: true, schindeln: false, linie: false };
 let just = new THREE.Vector3();
 let padSeen = false, tapped = false, eye = new THREE.Vector3();
 const M = new THREE.Matrix4();
@@ -421,6 +422,8 @@ function zeigeReihe() {
   // Feldrand
   strich(inhalt, 0, 0, W, 0, 0.003, schwarz, 0.0001); strich(inhalt, W, 0, W, H, 0.003, schwarz, 0.0001);
   strich(inhalt, W, H, 0, H, 0.003, schwarz, 0.0001); strich(inhalt, 0, H, 0, 0, 0.003, schwarz, 0.0001);
+  // bereits verlegte Flaeche schematisch grau
+  if (zeige.verlegt) zeigeVerlegt(R, r, W, H);
   // fruehere Unterkanten dezent
   for (let i = 0; i < reihe; i++) if (R[i].art === 'perlen') strich(inhalt, 0, R[i].y, W, R[i].y, 0.0015, '#8a8780', 0.0002, 0.7);
   // Leitlinie
@@ -470,6 +473,39 @@ function zeigeReihe() {
     ? 'Kleine Leiste an der Unterkante anbringen.'
     : 'Unterkante ' + fmt(r.y * 100, 0) + ' cm · ' + r.perlen.length + ' Schindeln' +
       zaehler.map((n, i) => n ? '<span class="z" style="background:' + zonen[i].farbe + '"></span>' + n + ' ' + zonen[i].name : '').join('');
+}
+
+// Graue Flaeche ueber allem, was schon liegt: fruehere Reihen bis zu ihrer Oberkante,
+// in der aktuellen Reihe (Modus Schindel fuer Schindel) die Schindeln vor der aktuellen.
+function oberkante(q) { return q.art === 'leiste' ? q.h : q.y + (q.l || daten.schindel.l); }
+function zeigeVerlegt(R, r, W, H) {
+  // ganz zart: leichter Grauschleier, Raender weich auslaufend, keine Konturen
+  const grau = '#8c8a85', d = 0.13, F = 0.03, N = 6, z = 0.00015;
+  // Flaeche mit weichem Rand oben (und optional rechts)
+  function weich(x0, y0, x1, y1, rechtsWeich) {
+    const xk = rechtsWeich ? Math.max(x0, x1 - F) : x1, yk = Math.max(y0, y1 - F);
+    if (xk > x0 && yk > y0) rechteck(inhalt, x0, y0, xk, yk, grau, d, z);
+    for (let n = 0; n < N; n++) {
+      const a = d * (1 - (n + 0.5) / N), t0 = n / N, t1 = (n + 1) / N;
+      const ya = yk + (y1 - yk) * t0, yb = yk + (y1 - yk) * t1;
+      if (yb > ya) rechteck(inhalt, x0, ya, xk, yb, grau, a, z);
+      if (rechtsWeich) {
+        const xa = xk + (x1 - xk) * t0, xb = xk + (x1 - xk) * t1;
+        if (xb > xa) rechteck(inhalt, xa, y0, xb, yk, grau, a, z);
+      }
+    }
+  }
+  let oben = 0;
+  for (let i = 0; i < reihe; i++) oben = Math.max(oben, oberkante(R[i]));
+  oben = Math.min(oben, H);
+  if (oben > 0) weich(0, 0, W, oben, false);
+  if (modus === 'schindel' && r.art !== 'leiste' && r.perlen && r.perlen.length > 1 && sch > 0) {
+    const B = daten.schindel.b, P = r.perlen, k = Math.min(sch, P.length - 1);
+    const x0 = Math.max(0, P[0][4]), x1 = Math.min(W, P[k - 1][4] + B);
+    const ok = Math.min(oberkante(r), H);
+    // nur der Teil ueber der bisherigen Flaeche, damit sich nichts doppelt abdunkelt
+    if (ok > oben && x1 > x0) weich(x0, oben, x1, ok, x1 < W - 1e-4);
+  }
 }
 
 // Nur die naechste Schindel: Umriss, Perle, Naegel, Mass - und ein Ring, wo die naechste beginnt
@@ -572,7 +608,7 @@ $('tModus').onclick = () => {
 function schalter(id, key) {
   $(id).onclick = () => { zeige[key] = !zeige[key]; $(id).classList.toggle('an', zeige[key]); zeigeReihe(); };
 }
-schalter('tNaegel', 'naegel'); schalter('tSchindeln', 'schindeln'); schalter('tLinie', 'linie');
+schalter('tVerlegt', 'verlegt'); schalter('tNaegel', 'naegel'); schalter('tSchindeln', 'schindeln'); schalter('tLinie', 'linie');
 $('tJust').onclick = () => { const o = $('just').classList.toggle('offen'); $('tJust').classList.toggle('an', o); };
 document.querySelectorAll('#just button').forEach(b => b.onclick = () => {
   const [dx, dy, dz] = b.dataset.d.split(',').map(Number);
